@@ -1,0 +1,266 @@
+/// MIRA 0.1 示例：待办应用（Todo）。它既是演示语料，也是工具链的回归测试对象。
+spec 0.1
+
+/// 应用元信息：入口页、支持语言、目标平台。
+app TodoApp {
+  entry: Home
+  locales: "zh-CN", "en-US"
+  platforms: web, android, ios
+}
+
+/// 任务优先级。
+type Priority {
+  enum: "low" | "normal" | "high"
+}
+
+/// 任务生命周期状态，与下方 machine 的状态一一对应。
+type TaskStatus {
+  enum: "pending" | "doing" | "done"
+}
+
+/// 一条待办事项。id 是主键，status 由状态机驱动。
+type Task {
+  key id: ID
+  title: Text @len(1..20)
+  status: TaskStatus = pending
+  priority: Priority = normal
+  doneAt: Time?
+  updatedAt: Time
+}
+
+/// 任务集合。status 字段是一台可形式化验证的状态机。
+entity tasks: Task[] {
+  machine status {
+    initial: pending
+    states: pending, doing, done
+
+    /// 开始处理：未开始 -> 进行中
+    transition start: pending -> doing do {
+      set self.updatedAt = now()
+    }
+
+    /// 完成：进行中 -> 已完成
+    transition complete: doing -> done do {
+      set self.doneAt = now()
+      set self.updatedAt = now()
+    }
+
+    /// 重开：已完成 -> 未开始
+    transition reopen: done -> pending do {
+      set self.doneAt = null
+      set self.updatedAt = now()
+    }
+  }
+}
+
+event TaskAdded {
+  id: ID
+  title: Text
+}
+
+event TaskCompleted {
+  id: ID
+}
+
+/// 派生量：未完成的任务数量。
+rule openCount: Int = count(tasks, t => t.status != done)
+
+/// 新增一条待办。
+action addTask(title: Text @len(1..20), priority: Priority = normal) returns Task {
+  let task = new Task(id = freshId(), title = title, priority = priority, updatedAt = now())
+  create tasks from task
+  emit TaskAdded(id = task.id, title = task.title)
+  toast "todo.added"
+  return task
+}
+
+/// 开始一条待办：只有未开始的任务可以开始。
+action startTask(id: ID) {
+  let task = lookup(tasks, id)
+  requires task != null
+  requires task.status == pending
+  fire tasks.start on task
+  assert task.status == doing
+}
+
+/// 完成一条待办：只有进行中的任务可以完成。
+action completeTask(id: ID) {
+  let task = lookup(tasks, id)
+  requires task != null
+  requires task.status == doing
+  fire tasks.complete on task
+  emit TaskCompleted(id = task.id)
+  assert task.doneAt != null
+}
+
+/// 重开一条已完成的待办。
+action reopenTask(id: ID) {
+  let task = lookup(tasks, id)
+  requires task != null
+  requires task.status == done
+  fire tasks.reopen on task
+}
+
+/// 调整优先级，不涉及状态机。
+action changePriority(id: ID, priority: Priority) {
+  let task = lookup(tasks, id)
+  requires task != null
+  set task.priority = priority
+}
+
+/// 删除一条待办。
+action removeTask(id: ID) {
+  let task = lookup(tasks, id)
+  requires task != null
+  remove task
+}
+
+/// 打开详情页。
+action showDetail(id: ID) {
+  let task = lookup(tasks, id)
+  requires task != null
+  goto Detail(id = id)
+}
+
+/// 回到列表页。
+action backHome() {
+  goto Home
+}
+
+/// 列表页：输入框 + 每个任务的可用操作。
+screen Home {
+  title "app.home"
+  bind openTasks = filter(tasks, t => t.status != done)
+  bind finishedTasks = filter(tasks, t => t.status == done)
+  field remaining: Int = openCount
+  input newTitle: Text @len(1..20)
+  button "todo.add" do addTask(title = newTitle)
+  repeat activeItem in openTasks {
+    show activeItem.title
+    button "todo.start" do startTask(id = activeItem.id)
+    button "todo.complete" do completeTask(id = activeItem.id)
+    button "todo.detail" do showDetail(id = activeItem.id)
+    button "todo.delete" do removeTask(id = activeItem.id)
+  }
+  repeat finishedItem in finishedTasks {
+    show finishedItem.title
+    button "todo.reopen" do reopenTask(id = finishedItem.id)
+    button "todo.delete" do removeTask(id = finishedItem.id)
+  }
+}
+
+/// 详情页：展示单条任务的完整信息。
+screen Detail {
+  params {
+    id: ID
+  }
+  title "app.detail"
+  bind task = lookup(tasks, id)
+  show task.title
+  show task.priority
+  button "todo.raise" do changePriority(id = id, priority = high)
+  button "todo.back" do backHome()
+}
+
+/// 用户主路径：新增、开始、完成。
+flow addThenComplete {
+  at Home
+  do addTask
+  do startTask
+  do completeTask
+}
+
+/// 验收场景：完整生命周期。
+scenario addStartCompleteReopen {
+  given {}
+  when {
+    let a = addTask(title = "写 IR 规范")
+    startTask(id = a.id)
+    completeTask(id = a.id)
+    reopenTask(id = a.id)
+  }
+  then {
+    count(tasks) == 1
+    lookup(tasks, a.id).status == pending
+    lookup(tasks, a.id).doneAt == null
+  }
+}
+
+/// 验收场景：删除会减少数量。
+scenario deleteReducesCount {
+  given {}
+  when {
+    let a = addTask(title = "任务一")
+    let b = addTask(title = "任务二")
+    removeTask(id = a.id)
+  }
+  then {
+    count(tasks) == 1
+    lookup(tasks, b.id) != null
+  }
+}
+
+/// 不变量：已完成的任务必须有完成时间，未完成则必须没有。
+invariant doneMatchesDoneAt {
+  all(tasks, t => (t.status == done) == (t.doneAt != null))
+}
+
+/// 不变量：任何任务都不能在未完成状态下拥有完成时间。
+invariant doingWithoutDoneAt {
+  all(tasks, t => t.status != done implies t.doneAt == null)
+}
+
+term "app.home" {
+  "zh-CN": "待办清单"
+  "en-US": "Todo list"
+}
+
+term "app.detail" {
+  "zh-CN": "任务详情"
+  "en-US": "Task detail"
+}
+
+term "todo.add" {
+  "zh-CN": "添加"
+  "en-US": "Add"
+}
+
+term "todo.added" {
+  "zh-CN": "已添加任务"
+  "en-US": "Task added"
+}
+
+term "todo.start" {
+  "zh-CN": "开始"
+  "en-US": "Start"
+}
+
+term "todo.complete" {
+  "zh-CN": "完成"
+  "en-US": "Complete"
+}
+
+term "todo.reopen" {
+  "zh-CN": "重开"
+  "en-US": "Reopen"
+}
+
+term "todo.delete" {
+  "zh-CN": "删除"
+  "en-US": "Delete"
+}
+
+term "todo.detail" {
+  "zh-CN": "详情"
+  "en-US": "Detail"
+}
+
+term "todo.back" {
+  "zh-CN": "返回"
+  "en-US": "Back"
+}
+
+term "todo.raise" {
+  "zh-CN": "标为高优先级"
+  "en-US": "Mark high priority"
+}

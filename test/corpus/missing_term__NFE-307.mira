@@ -1,0 +1,36 @@
+spec 0.1
+
+app TinyApp {
+  entry: Home
+  locales: "zh-CN"
+  platforms: web
+}
+
+type Flag {
+  enum: "off" | "on"
+}
+
+type Item {
+  key id: ID
+  state: Flag = off
+}
+
+entity items: Item[] {
+  machine state {
+    initial: off
+    states: off, on
+  }
+}
+
+action add(id: ID) {
+  create items from new Item(id = id)
+}
+
+screen Home {
+  title "app.home"
+  button "app.gone" do add(id = "x")
+}
+
+term "app.home" {
+  "zh-CN": "首页"
+}

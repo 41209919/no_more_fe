@@ -1,0 +1,36 @@
+name: toolchain
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+      # zero runtime dependencies: the toolchain runs straight from TypeScript sources
+      - name: static checks
+        run: node bin/nfe.mjs check examples/todo/todo.mira
+      - name: acceptance scenarios
+        run: node bin/nfe.mjs run examples/todo/todo.mira
+      - name: bounded model check
+        run: node bin/nfe.mjs verify examples/todo/todo.mira --depth 4 --instances 2
+      - name: artifacts (docs, site, demo, platform shells)
+        run: node bin/nfe.mjs build examples/todo/todo.mira -o build/todo
+      - name: report for machine consumption
+        run: node bin/nfe.mjs report examples/todo/todo.mira --json > report.json
+      - name: regression tests
+        run: node --test "test/*.test.ts"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: generated
+          path: |
+            build/todo
+            report.json
+          if-no-files-found: error

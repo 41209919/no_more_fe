@@ -1,0 +1,45 @@
+spec 0.1
+
+app TinyApp {
+  entry: Home
+  locales: "zh-CN"
+  platforms: web
+}
+
+type Flag {
+  enum: "off" | "on"
+}
+
+type Item {
+  key id: ID
+  state: Flag = off
+}
+
+entity items: Item[] {
+  machine state {
+    initial: off
+    states: off, on
+  }
+}
+
+rule loopA: Int = loopB()
+
+rule loopB: Int = loopA()
+
+action add(id: ID) {
+  create items from new Item(id = id)
+}
+
+screen Home {
+  title "app.home"
+  field total: Int = loopA
+  button "app.add" do add(id = "x")
+}
+
+term "app.home" {
+  "zh-CN": "首页"
+}
+
+term "app.add" {
+  "zh-CN": "新增"
+}

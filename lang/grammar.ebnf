@@ -1,0 +1,128 @@
+(* MIRA 0.1 grammar, normative for src/parser.ts.
+
+   Conventions
+   - Contextual keywords are ordinary words: they only act as keywords where this grammar says so.
+     A declaration name that happens to be called "field" or "input" is still legal.
+   - Reserved words (never usable as identifiers): not, and, or, implies, in, where, true, false, null
+   - Identifiers: [A-Za-z_][A-Za-z0-9_]* . No hyphens: `add-then` lexes as subtraction.
+   - Declarations are separated by newlines or ';', blocks by braces. Order of top-level
+     declarations is free, except `spec` which must be first if present.
+   - Comments run from '///' (documentation note, attached to the next declaration) or '//' to end of line.
+*)
+
+grammar = { spec_header } , { declaration } ;
+
+spec_header   = "spec" , decimal_version , separator ;
+
+declaration   = app_decl | type_decl | entity_decl | event_decl | rule_decl
+              | action_decl | screen_decl | invariant_decl | scenario_decl
+              | flow_decl | term_decl ;
+
+(* --------------------------------------------------------------- application *)
+app_decl      = "app" , Name , "{" , { app_option , separator } , "}" ;
+app_option    = "entry" , ":" , Name                        (* entry screen  *)
+              | "locales" , ":" , string , { "," , string }
+              | "platforms" , ":" , Name , { "," , Name } ;
+
+(* --------------------------------------------------------------------- types *)
+type_decl     = "type" , Name , "{" , ( enum_body | record_body ) , "}" ;
+enum_body     = "enum" , ":" , Name , { "|" , Name } ;
+record_body   = { field_decl , separator } ;
+
+field_decl    = [ "key" ] , Name , ":" , type_ref , [ constraint_list ] , [ "=" , expr ] ;
+type_ref      = Name , [ "?" ] , { "[]" } ;                 (* ? = optional, [] = list *)
+constraint_list = { "@" , Name , [ "(" , constraint_arg , { "," , constraint_arg } , ")" ] } ;
+constraint_arg = range | literal ;
+range         = expr , ".." , expr ;                        (* only inside @len / @range *)
+
+(* ------------------------------------------------------------------ entities *)
+entity_decl   = "entity" , Name , ":" , type_ref , [ "{" , machine_decl , "}" ] ;
+machine_decl  = "machine" , Name , "{"                        (* Name is the state field *)
+              , "initial" , ":" , Name
+              , "states" , ":" , Name , { "," , Name }
+              , { transition_decl , separator } , "}" ;
+transition_decl = "transition" , Name , ":" , ( "*" | state_list ) , "->" , Name
+                , [ "when" , expr ]                           (* guard  *)
+                , [ "do" , [ "{" , { stmt , separator } , "}" ] ] ;
+state_list    = Name , { "," , Name } ;
+
+(* ------------------------------------------------------- events and derived rules *)
+event_decl    = "event" , Name , "{" , { field_decl , separator } , "}" ;
+rule_decl     = "rule" , Name , [ param_list ] , ":" , type_ref , "=" , expr ;
+
+(* -------------------------------------------------------------------- actions *)
+action_decl   = "action" , Name , [ param_list ] , [ "returns" , type_ref ]
+              , "{" , { stmt , separator } , "}" ;
+param_list    = "(" , [ field_decl , { ( "," | ";" ) , field_decl } ] , ")" ;
+
+stmt          = let_stmt | create_stmt | remove_stmt | set_stmt | fire_stmt
+              | emit_stmt | toast_stmt | goto_stmt | assert_stmt | requires_stmt
+              | if_stmt | repeat_stmt | return_stmt | call_stmt ;
+let_stmt      = "let" , Name , "=" , expr ;
+create_stmt   = "create" , Name , "from" , expr ;            (* Name = entity name *)
+remove_stmt   = "remove" , expr ;
+set_stmt      = "set" , member_path , "=" , expr ;
+fire_stmt     = "fire" , Name , "." , Name , "on" , expr ;   (* entity.transition on instance *)
+emit_stmt     = "emit" , Name , [ "(" , argument_list , ")" ] ;
+toast_stmt    = "toast" , string ;                           (* term key, rendered by locales *)
+goto_stmt     = "goto" , Name , [ "(" , argument_list , ")" ] ;
+assert_stmt   = "assert" , expr ;                            (* post obligation *)
+requires_stmt = "requires" , expr ;                          (* input guard: refuses the step *)
+if_stmt       = "if" , expr , block , [ "else" , ( if_stmt | block ) ] ;
+repeat_stmt   = "repeat" , Name , "in" , expr , [ "where" , expr ] , block ;
+return_stmt   = "return" , [ expr ] ;
+call_stmt     = Name , [ "(" , argument_list , ")" ] ;
+block         = "{" , { stmt , separator } , "}" ;
+
+(* -------------------------------------------------------------------- screens *)
+screen_decl   = "screen" , Name , "{" , { screen_item , separator } , "}" ;
+screen_item   = "title" , string                             (* term key *)
+              | "params" , "{" , { field_decl , separator } , "}"
+              | "bind" , Name , "=" , expr
+              | "field" , field_decl                         (* read-only projection *)
+              | "input" , field_decl                         (* user editable value *)
+              | element ;
+element       = button_el | show_el | repeat_el | link_el ;
+button_el     = "button" , string , "do" , call_shape ;      (* label is a term key *)
+show_el       = "show" , expr ;
+repeat_el     = "repeat" , Name , "in" , expr , "{" , { element , separator } , "}" ;
+link_el       = "link" , Name , [ "do" , call_shape ] ;
+call_shape    = Name , [ "(" , argument_list , ")" ] ;
+
+(* --------------------------------------------- obligations, flows and locales *)
+invariant_decl = "invariant" , Name , "{" , expr , "}" ;
+scenario_decl  = "scenario" , Name , "{" , [ "given" , block ] , [ "when" , block ]
+               , [ "then" , "{" , { expr , separator } , "}" ] , "}" ;
+flow_decl      = "flow" , Name , "{" , { flow_step , separator } , "}" ;
+flow_step      = "at" , Name | "do" , Name ;                 (* screen / action *)
+term_decl      = "term" , string , "{" , { locale_entry , separator } , "}" ;
+locale_entry   = string , ":" , string ;                     (* "zh-CN": "..." *)
+
+(* --------------------------------------------------------------- expressions *)
+(* loosest to tightest; 'implies' is right associative, comparison is non binding *)
+expr          = [ "not" ] , implication ;
+implication   = disjunction , [ "implies" , expr ] ;
+disjunction   = conjunction , { "or" , conjunction } ;
+conjunction   = comparison , { "and" , comparison } ;
+comparison    = additive , [ ( "==" | "!=" | "<" | "<=" | ">" | ">=" ) , additive ] ;
+additive      = multiplicative , { ( "+" | "-" ) , multiplicative } ;
+multiplicative = unary , { ( "*" | "/" | "%" ) , unary } ;
+unary         = [ "-" ] , postfix ;
+postfix       = primary , { "." , Name , [ "(" , argument_list , ")" ]
+                          | "[" , expr , "]"
+                          | "(" , argument_list , ")" } ;
+primary       = literal | Name | "true" | "false" | "null"
+              | "new" , Name , "(" , argument_list , ")"
+              | "old" , "(" , expr , ")"                      (* previous state, guards only *)
+              | "(" , expr , ")"
+              | lambda ;
+lambda        = Name , "->" , expr | "(" , Name , { "," , Name } , ")" , "->" , expr ;
+argument_list = { ( Name , "=" ) ? , expr , { "," , ( Name , "=" ) ? , expr } } ;
+literal       = number | string ;
+
+(* Built in call names: all any count sum filter map sorted lookup concat
+   strLen lower upper trim floor round abs now freshId contains size indexOf.
+   Ranges ("a..b") are legal only as a constraint argument. *)
+
+Name          = identifier ;
+separator     = newline | ";" ;

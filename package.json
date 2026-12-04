@@ -1,0 +1,20 @@
+{
+  "name": "@no-more-fe/nfe",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "MIRA IR toolchain: parse -> check -> verify -> docs/diagrams -> platform codegen",
+  "engines": {
+    "node": ">=24"
+  },
+  "bin": {
+    "nfe": "bin/nfe.mjs"
+  },
+  "scripts": {
+    "nfe": "node bin/nfe.mjs",
+    "test": "node --test \"test/*.test.ts\"",
+    "check:todo": "node bin/nfe.mjs check examples/todo/todo.mira",
+    "verify:todo": "node bin/nfe.mjs verify examples/todo/todo.mira",
+    "build:todo": "node bin/nfe.mjs build examples/todo/todo.mira -o build/todo"
+  }
+}

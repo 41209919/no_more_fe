@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Framework theme so no Material Components dependency is required. -->
+    <style name="Theme.MiraShell" parent="@android:style/Theme.Material.Light.NoActionBar" />
+</resources>

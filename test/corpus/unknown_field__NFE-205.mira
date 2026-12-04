@@ -1,0 +1,48 @@
+spec 0.1
+
+app TinyApp {
+  entry: Home
+  locales: "zh-CN"
+  platforms: web
+}
+
+type Flag {
+  enum: "off" | "on"
+}
+
+type Item {
+  key id: ID
+  state: Flag = off
+  count: Int = 0
+}
+
+entity items: Item[] {
+  machine state {
+    initial: off
+    states: off, on
+    transition turnOn: off -> on
+  }
+}
+
+action add(id: ID) {
+  create items from new Item(id = id)
+}
+
+action touch(id: ID) {
+  let it = lookup(items, id)
+  requires it != null
+  set it.missing = 1
+}
+
+screen Home {
+  title "app.home"
+  button "app.touch" do touch(id = "x")
+}
+
+term "app.home" {
+  "zh-CN": "首页"
+}
+
+term "app.touch" {
+  "zh-CN": "触碰"
+}
