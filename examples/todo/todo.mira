@@ -8,17 +8,17 @@ app TodoApp {
   platforms: web, android, ios
 }
 
-/// 任务优先级。
+/// 任务优先级。 @trace REQ-04
 type Priority {
   enum: "low" | "normal" | "high"
 }
 
-/// 任务生命周期状态，与下方 machine 的状态一一对应。
+/// 任务生命周期状态，与下方 machine 的状态一一对应。 @trace REQ-02
 type TaskStatus {
   enum: "pending" | "doing" | "done"
 }
 
-/// 一条待办事项。id 是主键，status 由状态机驱动。
+/// 一条待办事项。id 是主键，status 由状态机驱动。 @trace REQ-01, REQ-06
 type Task {
   key id: ID
   title: Text @len(1..20)
@@ -28,7 +28,7 @@ type Task {
   updatedAt: Time
 }
 
-/// 任务集合。status 字段是一台可形式化验证的状态机。
+/// 任务集合。status 字段是一台可形式化验证的状态机。 @trace REQ-02
 entity tasks: Task[] {
   machine status {
     initial: pending
@@ -53,19 +53,21 @@ entity tasks: Task[] {
   }
 }
 
+/// 新增任务后的对外通知。 @trace REQ-08
 event TaskAdded {
   id: ID
   title: Text
 }
 
+/// 完成任务后的对外通知。 @trace REQ-08
 event TaskCompleted {
   id: ID
 }
 
-/// 派生量：未完成的任务数量。
+/// 派生量：未完成的任务数量。 @trace REQ-07
 rule openCount: Int = count(tasks, t => t.status != done)
 
-/// 新增一条待办。
+/// 新增一条待办。 @trace REQ-01, REQ-08
 action addTask(title: Text @len(1..20), priority: Priority = normal) returns Task {
   let task = new Task(id = freshId(), title = title, priority = priority, updatedAt = now())
   create tasks from task
@@ -74,7 +76,7 @@ action addTask(title: Text @len(1..20), priority: Priority = normal) returns Tas
   return task
 }
 
-/// 开始一条待办：只有未开始的任务可以开始。
+/// 开始一条待办：只有未开始的任务可以开始。 @trace REQ-02
 action startTask(id: ID) {
   let task = lookup(tasks, id)
   requires task != null
@@ -83,7 +85,7 @@ action startTask(id: ID) {
   assert task.status == doing
 }
 
-/// 完成一条待办：只有进行中的任务可以完成。
+/// 完成一条待办：只有进行中的任务可以完成。 @trace REQ-02, REQ-06, REQ-08
 action completeTask(id: ID) {
   let task = lookup(tasks, id)
   requires task != null
@@ -93,7 +95,7 @@ action completeTask(id: ID) {
   assert task.doneAt != null
 }
 
-/// 重开一条已完成的待办。
+/// 重开一条已完成的待办。 @trace REQ-02, D-01
 action reopenTask(id: ID) {
   let task = lookup(tasks, id)
   requires task != null
@@ -101,33 +103,33 @@ action reopenTask(id: ID) {
   fire tasks.reopen on task
 }
 
-/// 调整优先级，不涉及状态机。
+/// 调整优先级，不涉及状态机。 @trace REQ-04
 action changePriority(id: ID, priority: Priority) {
   let task = lookup(tasks, id)
   requires task != null
   set task.priority = priority
 }
 
-/// 删除一条待办。
+/// 删除一条待办。 @trace REQ-03
 action removeTask(id: ID) {
   let task = lookup(tasks, id)
   requires task != null
   remove task
 }
 
-/// 打开详情页。
+/// 打开详情页。 @trace REQ-05
 action showDetail(id: ID) {
   let task = lookup(tasks, id)
   requires task != null
   goto Detail(id = id)
 }
 
-/// 回到列表页。
+/// 回到列表页。 @trace REQ-05
 action backHome() {
   goto Home
 }
 
-/// 列表页：输入框 + 每个任务的可用操作。
+/// 列表页：输入框 + 每个任务的可用操作。 @trace REQ-01, REQ-02, REQ-03, REQ-07
 screen Home {
   title "app.home"
   bind openTasks = filter(tasks, t => t.status != done)
@@ -149,7 +151,7 @@ screen Home {
   }
 }
 
-/// 详情页：展示单条任务的完整信息。
+/// 详情页：展示单条任务的完整信息。 @trace REQ-04, REQ-05
 screen Detail {
   params {
     id: ID
@@ -162,7 +164,7 @@ screen Detail {
   button "todo.back" do backHome()
 }
 
-/// 用户主路径：新增、开始、完成。
+/// 用户主路径：新增、开始、完成。 @trace REQ-02
 flow addThenComplete {
   at Home
   do addTask
@@ -170,7 +172,7 @@ flow addThenComplete {
   do completeTask
 }
 
-/// 验收场景：完整生命周期。
+/// 验收场景：完整生命周期。 @trace REQ-02
 scenario addStartCompleteReopen {
   given {}
   when {
@@ -186,7 +188,7 @@ scenario addStartCompleteReopen {
   }
 }
 
-/// 验收场景：删除会减少数量。
+/// 验收场景：删除会减少数量。 @trace REQ-03
 scenario deleteReducesCount {
   given {}
   when {
@@ -200,12 +202,12 @@ scenario deleteReducesCount {
   }
 }
 
-/// 不变量：已完成的任务必须有完成时间，未完成则必须没有。
+/// 不变量：已完成的任务必须有完成时间，未完成则必须没有。 @trace REQ-06
 invariant doneMatchesDoneAt {
   all(tasks, t => (t.status == done) == (t.doneAt != null))
 }
 
-/// 不变量：任何任务都不能在未完成状态下拥有完成时间。
+/// 不变量：任何任务都不能在未完成状态下拥有完成时间。 @local
 invariant doingWithoutDoneAt {
   all(tasks, t => t.status != done implies t.doneAt == null)
 }

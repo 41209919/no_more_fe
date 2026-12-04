@@ -1,6 +1,6 @@
 import type { Machine } from "../machine/compile.ts";
 import type { VerifyResult } from "../verify.ts";
-import { constraintsOf, label, pretty, prettyArgs, stmtOutline, typeLabel } from "./pretty.ts";
+import { constraintsOf, label, mdCode, mdTable, pretty, prettyArgs, stmtOutline, typeLabel } from "./pretty.ts";
 
 export interface DocBundle {
   /** file name (without folder) -> markdown content */
@@ -9,7 +9,9 @@ export interface DocBundle {
 }
 
 function note(text: string): string {
-  return text ? `  ${text}` : "";
+  // gate markers stay out of prose; the review pack shows provenance properly
+  const cleaned = String(text ?? "").replace(/\s*@trace\b[^@]*/g, "").replace(/\s*@local\b/g, "").trim();
+  return cleaned ? `  ${cleaned}` : "";
 }
 
 function touchedEntities(machine: Machine, effects: any[]): string[] {
@@ -56,16 +58,8 @@ function collectButtons(elements: any[]): any[] {
   return out;
 }
 
-function table(rows: string[][]): string {
-  if (!rows.length) return "_none_";
-  const head = rows[0];
-  const body = rows.slice(1);
-  return ["| " + head.join(" | ") + " |", "|" + head.map(() => "---").join("|") + "|", ...body.map((r) => "| " + r.join(" | ") + " |")].join("\n");
-}
-
-function code(text: string): string {
-  return text ? `\`${text.replace(/\|/g, "\\|")}\`` : "-";
-}
+const table = mdTable;
+const code = mdCode;
 
 export function generateDocs(machine: Machine, verification: VerifyResult | null): DocBundle {
   const files: Record<string, string> = {};

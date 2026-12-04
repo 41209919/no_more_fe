@@ -55,6 +55,16 @@ export const CODES = {
   VERIFY_TRUNCATED: "NFE-405",
   SCENARIO_PASS: "NFE-410",
   SCENARIO_FAIL: "NFE-411",
+  // 需求追溯与拍板门径（src/gates.ts）
+  TRACE_UNKNOWN_REF: "NFE-501",
+  TRACE_MISSING: "NFE-502",
+  TRACE_UNCOVERED: "NFE-503",
+  APPROVAL_REQUIRED: "NFE-504",
+  APPROVAL_BLOCKED: "NFE-505",
+  SKIPPED_GATE: "NFE-506",
+  QUESTION_OPEN: "NFE-507",
+  // NFE-508 预留：需求单自身的格式问题，尚未发出
+  BRIEF_MISSING: "NFE-509",
 } as const;
 
 export function diag(

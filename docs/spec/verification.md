@@ -12,7 +12,9 @@
 | `run` | 场景全通过 | 有场景失败 | 文件读不到 |
 | `verify` | 界内无反例 | 有不变量反例或场景失败 | 文件读不到 |
 | `docs` / `site` | 生成成功 | 输入未编译 | 文件读不到 |
-| `build` | 生成且验证与场景全绿 | 验证或场景不绿、目标名非法 | 文件读不到 |
+| `review` | 反馈件与演示生成成功、界内无反例 | 有反例或输入未编译 | 文件读不到 |
+| `approve` | 前置全绿，写进拍板记录 | 前置未满足（`NFE-505`）、缺 `--by` | 文件读不到 |
+| `build` | 已拍板，生成且验证与场景全绿 | 未拍板（`NFE-504`）、验证或场景不绿、目标名非法 | 文件读不到 |
 
 ## 语法与词法
 
@@ -67,7 +69,26 @@
 | `NFE-403` | 预留：某动作后置 `assert` 的反例，尚未单独发出（目前表现为 `NFE-402` 或 `E_ASSERT`） |
 | `NFE-410` | 预留：场景通过的正面记录 |
 
+## 需求追溯与拍板
+
+完整规则见 [traceability.md](./traceability.md)。这里只列码值：
+
+| 码 | 含义 |
+| --- | --- |
+| `NFE-501` | `@trace` 引用了需求单里不存在的编号 |
+| `NFE-502` | 规范性声明没有来源标注（既无 `@trace` 也无 `@local`） |
+| `NFE-503` | 需求单里的需求在 IR 里没有任何实现 |
+| `NFE-504` | 没有拍板记录、或拍板与当前 IR / 需求单不符，拒绝生成平台代码 |
+| `NFE-505` | 拍板前置条件未满足 |
+| `NFE-506` | `--skip-gate` 生效，平台代码未经拍板 |
+| `NFE-507` | 提问没有回答 |
+| `NFE-508` | 预留：需求单自身格式问题，尚未发出 |
+| `NFE-509` | 没找到需求单，追溯检查整体跳过 |
+
 ## 覆盖指标
+
+`report.json` 的 `gates` 字段是这套门径的机器可读结论：需求单指纹与条数、声明追溯完成度、
+需求覆盖数、拍板状态。`build/<app>/review/review.json` 是同一次评审的人读版镜像。
 
 `nfe verify --json` 与 `build/<app>/report.json` 里的字段含义如下：
 
@@ -82,9 +103,13 @@
 
 ```powershell
 node bin/nfe.mjs check   examples/todo/todo.mira
+node bin/nfe.mjs review  examples/todo/todo.mira -o build/todo
+node bin/nfe.mjs approve examples/todo/todo.mira --by "你的名字"
 node bin/nfe.mjs verify  examples/todo/todo.mira --depth 5 --instances 3
 node bin/nfe.mjs build   examples/todo/todo.mira -o build/todo
 node --test test/
 ```
 
-CI（[ci.yml](../../.github/workflows/ci.yml)）依次执行上述四条，任何一条非零退出即失败。
+CI（[ci.yml](../../.github/workflows/ci.yml)）依次执行上述步骤，任何一条非零退出即失败。
+CI 依赖仓库里提交的 `specs/todo/approval.json`：那份拍板记录绑定的是当前 IR 指纹，
+所以改动示例 IR 之后 CI 会以 `NFE-504` 失败——这是预期行为，说明这一版没人签过字。

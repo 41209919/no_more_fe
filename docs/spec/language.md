@@ -78,6 +78,17 @@ BNF 见 [grammar.ebnf](../../lang/grammar.ebnf)。
 `field` 是只读投影，`bind` 是本地命名的表达式，`repeat` 展开列表，`link` 指定跳转（可带动作）。
 界面绝不写业务判断：可用性由 `requires` 与状态机决定，这是“文档、演示、代码同源”的前提。
 
+## 追溯标记（注释通道）
+
+声明的文档注释 `///` 可以带两个标记，它们不参与语义（不影响 `machine.json` 指纹），但被门径读取：
+
+- `@trace REQ-01, D-02`：这条声明实现的是需求单里的哪几条。缩写形式 `@REQ-01` 同样接受。
+- `@local`：这条是实现自造的辅助对象，在需求维度上没有投影，因此免除来源检查。
+
+需要追溯的声明是 `type` / `entity` / `event` / `rule` / `action` / `screen` / `invariant`；
+`scenario`、`flow`、`term` 不强制。违反时报 `NFE-501`（引用不存在的需求）、`NFE-502`（没有来源）、
+`NFE-503`（需求没人实现）。规则与需求单格式见 [traceability.md](./traceability.md)。
+
 ## 与相邻层的关系
 
 IR 里没有的东西都不会出现在产物里：不写 `platforms` 就不生成该平台；界面引用了缺失词条就报 `NFE-307`。

@@ -21,7 +21,11 @@ jobs:
         run: node bin/nfe.mjs run examples/todo/todo.mira
       - name: bounded model check
         run: node bin/nfe.mjs verify examples/todo/todo.mira --depth 4 --instances 2
-      - name: artifacts (docs, site, demo, platform shells)
+      - name: review pack (docs, site, demo) and gate state
+        run: node bin/nfe.mjs review examples/todo/todo.mira -o build/todo
+      # build needs the sign-off committed at specs/todo/approval.json; editing the example IR without
+      # re-running `nfe approve` makes this step fail with NFE-504 on purpose.
+      - name: artifacts (platform shells) after sign-off
         run: node bin/nfe.mjs build examples/todo/todo.mira -o build/todo
       - name: report for machine consumption
         run: node bin/nfe.mjs report examples/todo/todo.mira --json > report.json

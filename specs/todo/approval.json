@@ -1,0 +1,19 @@
+{
+  "kind": "nfe-approval",
+  "app": "TodoApp",
+  "irFile": "todo.mira",
+  "irDigest": "sha256:ad39eb2d9d7c18b6ab2197657dfe9f058280262e337744e30b8ba8050c788d1b",
+  "briefDigest": "sha256:a07829d8dc8a5ba42aecf54fbc9d965c0526690294717424004440ee6b204cc9",
+  "approvedBy": "41209919",
+  "note": "演示语料：待办清单按 specs/todo/brief.md 实现，先看反馈件再放行",
+  "approvedAt": "2026-12-04T07:07:17.722Z",
+  "toolchain": "0.1.0",
+  "verified": {
+    "depth": 4,
+    "instances": 2,
+    "findings": 0,
+    "statesExplored": 2889,
+    "scenariosPassed": 2,
+    "scenariosTotal": 2
+  }
+}

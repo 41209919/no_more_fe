@@ -3,6 +3,7 @@ import { formatDiagnostic } from "./diagnostics.ts";
 import type { Machine } from "./machine/compile.ts";
 import { machineDigest } from "./machine/compile.ts";
 import type { VerifyResult } from "./verify.ts";
+import type { GatePayload } from "./gates.ts";
 
 export function runVerifyReport(result: VerifyResult, opts: { json: boolean }): void {
   if (opts.json) {
@@ -37,9 +38,11 @@ export function runVerifyReport(result: VerifyResult, opts: { json: boolean }): 
 }
 
 /** Stable machine-readable summary; the AI feedback loop reads this shape. */
-export function reportPayload(machine: Machine | null, diagnostics: Diagnostic[]): any {
+export function reportPayload(machine: Machine | null, diagnostics: Diagnostic[], gates?: GatePayload | null): any {
   return {
     ok: !diagnostics.some((d) => d.severity === "error"),
+    // gate state (brief / trace / coverage / approval); null when the IR never compiled
+    gates: gates ?? null,
     machine: machine
       ? {
           digest: machineDigest(machine),
@@ -68,13 +71,19 @@ export function reportPayload(machine: Machine | null, diagnostics: Diagnostic[]
   };
 }
 
-export function runReport(machine: Machine | null, diagnostics: Diagnostic[], opts: { json: boolean }): void {
-  const payload = reportPayload(machine, diagnostics);
+export function runReport(machine: Machine | null, diagnostics: Diagnostic[], opts: { json: boolean }, gates?: GatePayload | null): void {
+  const payload = reportPayload(machine, diagnostics, gates);
   if (opts.json) {
     console.log(JSON.stringify(payload, null, 2));
     return;
   }
   console.log("nfe report");
+  if (payload.gates) {
+    const g = payload.gates;
+    console.log(
+      `  gates: 需求单 ${g.brief ? g.brief.requirements + " 条" : "缺失"} | 需求已实现 ${g.coverage.covered}/${g.coverage.requirements} | 声明有来源 ${g.trace.traced}/${g.trace.normative} | 拍板 ${g.approval.status} (${g.approval.path})`,
+    );
+  }
   if (machine) {
     const c = payload.machine!.counts;
     console.log(

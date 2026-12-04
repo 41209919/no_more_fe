@@ -17,7 +17,7 @@ export function pretty(node: any, indent = 0): string {
     case "Unary":
       return `${node.op === "!" ? "not " : node.op}${pretty(node.operand, indent)}`;
     case "Binary":
-      return `${pretty(node.left, indent)} ${symbol(node.op)} ${pretty(node.right, indent)}`;
+      return `${operand(node.left, indent)} ${symbol(node.op)} ${operand(node.right, indent)}`;
     case "Ternary":
       return `(${pretty(node.cond, indent)} ? ${pretty(node.yes, indent)} : ${pretty(node.no, indent)})`;
     case "Lambda":
@@ -41,7 +41,15 @@ function symbol(op: string): string {
 }
 
 function args(list: any[], indent: number): string {
-  return (list ?? []).map((a) => (a.name ? `${a.name} = ${pretty(a.value, indent)}` : pretty(a, indent))).join(", ");
+  return (list ?? [])
+    .map((a) => (a.name ? `${a.name} = ${pretty(a.value, indent)}` : pretty(a.value ?? a, indent)))
+    .join(", ");
+}
+
+/** A nested binary operand needs parens to keep the precedence readable. */
+function operand(node: any, indent: number): string {
+  const text = pretty(node, indent);
+  return node && (node.kind === "Binary" || node.kind === "Ternary") ? `(${text})` : text;
 }
 
 export function prettyArgs(list: any[]): string {
@@ -106,4 +114,17 @@ export function typeLabel(t: any): string {
 /** Make a string safe to embed as a mermaid node label. */
 export function label(text: string): string {
   return String(text).replace(/["[\]{}()|<>]/g, " ").replace(/\s+/g, " ").trim();
+}
+
+/** Markdown table shared by the docs bundle and the review pack. */
+export function mdTable(rows: string[][]): string {
+  if (!rows.length) return "_none_";
+  const head = rows[0];
+  const body = rows.slice(1);
+  return ["| " + head.join(" | ") + " |", "|" + head.map(() => "---").join("|") + "|", ...body.map((r) => "| " + r.join(" | ") + " |")].join("\n");
+}
+
+/** Inline code in a markdown cell; "-" keeps empty cells readable. */
+export function mdCode(text: string | null | undefined): string {
+  return text ? `\`${text.replace(/\|/g, "\\|")}\`` : "-";
 }
